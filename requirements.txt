@@ -1,0 +1,11 @@
+# Visão computacional
+mediapipe>=0.10.32
+opencv-python>=4.10.0
+
+# Controle de volume (multiplataforma)
+pycaw>=20181226        # Windows
+pyobjc-framework-CoreAudio>=10.0 ; sys_platform == "darwin"  # macOS
+pulsectl>=23.5.2       # Linux (PulseAudio)
+
+# Controle de mídia (teclas de sistema)
+pynput>=1.7.7
