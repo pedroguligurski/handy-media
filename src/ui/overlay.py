@@ -119,10 +119,10 @@ class Overlay:
             return
         
         labels = {
-            GestureType.PINCH:       "PINCH — Volume",
-            GestureType.OPEN_HAND:   "OPEN HAND — Play/Pause",
-            GestureType.POINT_RIGHT: "POINT RIGHT — Next",
-            GestureType.POINT_LEFT:  "POINT LEFT — Previous",
+            GestureType.PINCH:       "PINCH - Volume",
+            GestureType.OPEN_HAND:   "OPEN HAND - Play/Pause",
+            GestureType.POINT_RIGHT: "POINT RIGHT - Next",
+            GestureType.POINT_LEFT:  "POINT LEFT - Previous",
         }
         text = labels.get(gesture, "")
         cv2.putText(frame, text, (20, 40),
@@ -164,7 +164,7 @@ class Overlay:
                       COLOR_GRAY, -1)
         
         filled_h = int(bar_h * volume)
-        y_filled = y_top + bar_w - filled_h
+        y_filled = y_top + bar_h - filled_h
         
         color = COLOR_GREEN if volume < 0.8 else COLOR_RED
         cv2.rectangle(frame,

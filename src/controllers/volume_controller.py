@@ -81,8 +81,14 @@ class VolumeController:
             return _LinuxStrategy()
     
     def adjust_from_pinch(self, pinch_value: float) -> float:
-        delta = (pinch_value - self._NEUTRAL) * self._SPEED * 10
-        self._current_volume = max(0.0, min(1.0, self._current_volume + delta))
+        _PINCH_THRESHOLD = 0.07
+        _SMOOTH_FACTOR   = 0.15
+        
+        target = max(0.0, min(1.0, pinch_value / _PINCH_THRESHOLD))
+        
+        self._current_volume += (target - self._current_volume) * _SMOOTH_FACTOR
+        self._current_volume = max(0.0, min(1.0, self._current_volume))
+        
         self._strategy.set_volume(self._current_volume)
         return self._current_volume
     

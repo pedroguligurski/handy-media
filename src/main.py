@@ -29,6 +29,19 @@ def main():
         hand   = hands[0] if hands else None
 
         result = recognizer.process(hand)
+        
+        if hand:
+            from core.gesture_recognizer import _fingers_extended, _distance, _PINCH_THRESHOLD
+            fingers = _fingers_extended(hand.landmarks)
+            thumb_tip = hand.landmarks[4]
+            index_tip = hand.landmarks[8]
+            pinch_dist = _distance(thumb_tip, index_tip)
+            
+            print(
+                f"Pinch: {pinch_dist:.3f} (lim:{_PINCH_THRESHOLD}) | "
+                f"Dedos: {''.join(['1' if f else '0' for f in fingers])} | "  # 5 bits: polegar→mínimo
+                f"Gesto: {result.gesture.name}"
+            )
 
         current_volume = volume.get_volume()
 

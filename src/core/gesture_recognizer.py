@@ -62,7 +62,7 @@ def _distance(lm_a, lm_b) -> float:
     dy = lm_a.norm_y - lm_b.norm_y
     return (dx ** 2 + dy ** 2) ** 0.5
 
-def _finger_expanded(landmarks) -> list[bool]:
+def _fingers_extended(landmarks) -> list[bool]:
     """
     Retorna uma lista de 5 booleans: [polegar, indicador, medio, anela, mínimo]
     True = dedo estendido, False = dobrado.
@@ -92,27 +92,36 @@ def _finger_expanded(landmarks) -> list[bool]:
     
     return [thumb_extended, index_extended, middle_extended, ring_extended, pinky_extended]
 
-_PINCH_THRESHOLD = 0.07
+_PINCH_THRESHOLD = 0.09
 
-def _classify(landmarks) -> tuple[GestureType, float]:
+_SWIPE_HISTORY_LEN  = 8
+_SWIPE_MIN_DELTA    = 0.15
+_SWIPE_MAX_SECONDS  = 0.4 
+
+def _classify(landmarks, swipe_history: list) -> tuple[GestureType, float]:
     """
     Recebe os 21 landmarksde uma mão é retorna:
         (GestureType, pinch_value)
     pinch_value só é significativo quando GestureType == PINCH 
     """
-    fingers = _finger_expanded(landmarks)
-    
+    fingers = _fingers_extended(landmarks)
     thumb_tip = landmarks[HandLandmark.THUMB_TIP]
     index_tip = landmarks[HandLandmark.INDEX_TIP]
     pinch_dist = _distance(thumb_tip, index_tip)
     
-    if pinch_dist < _PINCH_THRESHOLD:
+    close_hand = not fingers[0] and not fingers[1] and not fingers[2] and not fingers[3] and not fingers[4]
+    if close_hand:
+        return GestureType.NONE, 0.0
+        
+    if pinch_dist < _PINCH_THRESHOLD and not fingers[2] and not fingers[3] and not fingers[4]:
         return GestureType.PINCH, pinch_dist
     
-    if all(fingers):
+    open_fingers = fingers[1] and fingers[2] and fingers[3] and fingers[4]
+    if open_fingers and pinch_dist > 0.10:
         return GestureType.OPEN_HAND, 0.0
     
     only_index = (
+        fingers[0] == False and
         fingers[1] == True and
         fingers[2] == False and
         fingers[3] == False and
@@ -120,13 +129,27 @@ def _classify(landmarks) -> tuple[GestureType, float]:
     )
     
     if only_index:
-        wrist = landmarks[HandLandmark.WRIST]
-        delta_x = index_tip.norm_x - wrist.norm_x
+        now = time.monotonic()
+        swipe_history.append((now, index_tip.norm_x))
+        if len(swipe_history) > _SWIPE_HISTORY_LEN:
+            swipe_history.pop(0)
         
-        if delta_x > 0.08:
-            return GestureType.POINT_RIGHT, 0.0
-        elif delta_x < -0.08:
-            return GestureType.POINT_LEFT, 0.0
+        if len(swipe_history) >= _SWIPE_HISTORY_LEN:
+            t_start, x_start = swipe_history[0]
+            t_end, x_end = swipe_history[-1]
+            
+            elapsed = t_end - t_start
+            delta = x_end - x_start
+            
+            if elapsed <= _SWIPE_MAX_SECONDS:
+                if delta > _SWIPE_MIN_DELTA:
+                    swipe_history.clear()
+                    return GestureType.POINT_RIGHT, 0.0
+                elif delta < -_SWIPE_MIN_DELTA:
+                    swipe_history.clear()
+                    return GestureType.POINT_LEFT, 0.0
+    else:
+        swipe_history.clear()    
         
     return GestureType.NONE, 0.0
 
@@ -162,6 +185,7 @@ class GestureRecognizer:
             g: _GestureState() for g in GestureType
         }
         self._last_gesture = GestureType.NONE
+        self._swipe_history: list[float] = []
         
     def process(self, hand: HandResult | None) -> GestureResult:
         """ 
@@ -174,12 +198,25 @@ class GestureRecognizer:
             self._reset_all_counters()
             return GestureResult()
 
-        gesture, pinch_value = _classify(hand.landmarks)
+        gesture, pinch_value = _classify(hand.landmarks, self._swipe_history)
         
         if gesture != self._last_gesture:
             if self._last_gesture != GestureType.NONE:
                 self._states[self._last_gesture].consecutive_frames = 0
             self._last_gesture = gesture
+        
+        if gesture == GestureType.NONE:
+            return GestureResult(gesture=GestureType.NONE)
+        
+        if gesture in (GestureType.POINT_RIGHT, GestureType.POINT_LEFT):
+            now = time.monotonic()
+            state = self._states[gesture]
+            cooldown = _COOLDOWNS.get(gesture, 0.8)
+            if now - state.last_action_time < cooldown:
+                return GestureResult(gesture=gesture)
+            state.last_action_time = now
+            action = _GESTURE_TO_ACTION.get(gesture, Action.NONE)
+            return GestureResult(gesture=gesture, action=action)
         
         state = self._states[gesture]
         state.consecutive_frames += 1
@@ -190,7 +227,7 @@ class GestureRecognizer:
         now = time.monotonic()
         cooldown = _COOLDOWNS.get(gesture, 1.0)
         
-        if now -state.last_action_time < cooldown:
+        if now - state.last_action_time < cooldown:
             return GestureResult(gesture=gesture, pinch_value=pinch_value)
         
         state.last_action_time = now
