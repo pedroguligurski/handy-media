@@ -44,7 +44,7 @@ class _MacOSStrategy(_VolumeStrategy):
 class _LinuxStrategy(_VolumeStrategy):
     def __init__(self):
         import pulsectl
-        self._pulse = pulsectl.Puls("touchless-midia")
+        self._pulse = pulsectl.Pulse("touchless-midia")
     
     def _get_sink(self):
         import pulsectl
